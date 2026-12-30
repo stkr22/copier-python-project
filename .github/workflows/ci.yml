@@ -1,9 +1,14 @@
-name: Python Code Quality
+name: CI
 
-on: [push, pull_request]
+on:
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
 
 jobs:
-
   tests:
     runs-on: ubuntu-latest
     steps:
@@ -26,3 +31,13 @@ jobs:
       - name: Run Pytest
         run: uv run pytest --junitxml=junit/test-results.xml
 
+  # The only check that branch protection requires. Add every new job to needs.
+  ci-ok:
+    if: always()
+    needs: [tests]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check the job results
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: jq -e 'all(.result == "success")' <<< "$NEEDS"

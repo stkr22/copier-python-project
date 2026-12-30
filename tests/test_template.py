@@ -1,3 +1,9 @@
+import json
+
+import pytest
+import yaml
+
+
 def test_bake_project_default(copie):
     """Test basic project generation with default settings."""
     result = copie.copy(extra_answers={"project_name": "helloworld"})
@@ -26,8 +32,7 @@ def test_bake_project_with_containers(copie):
     container_files = [
         "Containerfile",
         ".dockerignore",
-        ".github/workflows/container-build-push.yml",
-        ".github/workflows/container-build-pr.yml"
+        ".github/workflows/container-build-push.yml"
     ]
     
     for file_path in container_files:
@@ -49,8 +54,7 @@ def test_bake_project_without_containers(copie):
     container_files = [
         "Containerfile",
         ".dockerignore",
-        ".github/workflows/container-build-push.yml",
-        ".github/workflows/container-build-pr.yml"
+        ".github/workflows/container-build-push.yml"
     ]
     
     for file_path in container_files:
@@ -106,7 +110,6 @@ def test_bake_project_all_features_enabled(copie):
         "Containerfile",
         ".dockerignore",
         ".github/workflows/container-build-push.yml",
-        ".github/workflows/container-build-pr.yml",
         ".github/workflows/release-to-pypi.yml"
     ]
     
@@ -131,7 +134,6 @@ def test_bake_project_all_features_disabled(copie):
         "Containerfile",
         ".dockerignore",
         ".github/workflows/container-build-push.yml",
-        ".github/workflows/container-build-pr.yml",
         ".github/workflows/release-to-pypi.yml"
     ]
     
@@ -155,8 +157,7 @@ def test_bake_project_mixed_features(copie):
     container_files = [
         "Containerfile",
         ".dockerignore",
-        ".github/workflows/container-build-push.yml",
-        ".github/workflows/container-build-pr.yml"
+        ".github/workflows/container-build-push.yml"
     ]
     
     for file_path in container_files:
@@ -165,3 +166,33 @@ def test_bake_project_mixed_features(copie):
     # PyPI file should NOT be present
     pypi_file = ".github/workflows/release-to-pypi.yml"
     assert not (result.project_dir / pypi_file).exists(), f"PyPI workflow {pypi_file} should not exist when publish_to_pypi=False"
+
+
+@pytest.mark.parametrize("use_containers", [True, False])
+@pytest.mark.parametrize("publish_to_pypi", [True, False])
+def test_ci_ok_covers_every_job(copie, use_containers, publish_to_pypi):
+    """A job missing from needs could fail without blocking the merge."""
+    result = copie.copy(extra_answers={
+        "project_name": "helloworld",
+        "use_containers": use_containers,
+        "publish_to_pypi": publish_to_pypi
+    })
+    assert result.exception is None
+
+    text = (result.project_dir / ".github/workflows/ci.yml").read_text()
+    jobs = yaml.safe_load(text)["jobs"]
+    assert set(jobs["ci-ok"]["needs"]) == set(jobs) - {"ci-ok"}
+    assert ("build" in jobs) == use_containers
+    assert ("packages" in jobs) == publish_to_pypi
+    assert text.count("== 'stkr-release-please-bot[bot]'") == 2
+
+
+def test_release_please_starts_at_the_project_version(copie):
+    """The manifest and pyproject.toml must agree, or the first release gets a wrong version."""
+    result = copie.copy(extra_answers={"project_name": "helloworld", "python_package_version": "0.3.0"})
+    assert result.exception is None
+
+    manifest = json.loads((result.project_dir / ".release-please-manifest.json").read_text())
+    config = json.loads((result.project_dir / "release-please-config.json").read_text())
+    assert manifest == {".": "0.3.0"}
+    assert "'helloworld'" in config["packages"]["."]["extra-files"][0]["jsonpath"]

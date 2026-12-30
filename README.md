@@ -46,6 +46,19 @@ copier update
 
 This will update your project files according to the latest template while preserving your custom changes where possible.
 
+### Protect `main`
+
+Release PRs skip lint, types and tests, which is only safe if everything on `main` passed them. In a new repository,
+commit `uv.lock`, add a first test (Pytest fails without any), open a pull request and wait for `ci-ok`. Then import [`rulesets/main.json`](rulesets/main.json)
+under *Settings → Rules → Rulesets → New ruleset → Import a ruleset*.
+
+### Update a project created before `ci.yml`
+
+`copier update` replaces `python_code_quality.yml` and `container-build-pr.yml` with `ci.yml`. It never writes
+`release-please-config.json` and `.release-please-manifest.json`, because they hold the state of the project. If they are
+missing, add them with the current version before merging, otherwise release-please fails. Then change the required
+check of `main` to `ci-ok`.
+
 ## Important Features and Tips
 
 ### Handling Existing Projects

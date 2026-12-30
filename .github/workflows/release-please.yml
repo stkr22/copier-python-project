@@ -20,4 +20,4 @@ jobs:
         id: release
         with:
           token: ${{ steps.generate_token.outputs.token }}
-          release-type: simple
+          # The configuration is in release-please-config.json and .release-please-manifest.json.
