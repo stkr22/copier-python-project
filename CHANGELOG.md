@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.9.0](https://github.com/stkr22/copier-python-project/compare/v3.8.0...v3.9.0) (2026-12-30)
+
+
+### Features
+
+* single ci.yml with a required ci-ok check, slim release PRs ([#39](https://github.com/stkr22/copier-python-project/issues/39)) ([0271d3d](https://github.com/stkr22/copier-python-project/commit/0271d3dcc993928d5ef942899a5bb93bbd0e295e))
+
 ## [3.8.0](https://github.com/stkr22/copier-python-project/compare/v3.7.4...v3.8.0) (2026-03-30)
 
 
