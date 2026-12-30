@@ -1,0 +1,193 @@
+name: CI
+
+on:
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  # A release-please PR only bumps the version on top of a main that already passed the full CI, so it skips the jobs
+  # that need scope. Everything must match: same repository, release branch, opened by the bot, and this run triggered
+  # by the bot. If anyone else pushes to the release branch, the full CI runs.
+  scope:
+    runs-on: ubuntu-latest
+    outputs:
+      full: >-
+        {% raw %}${{ !(
+          github.event.pull_request.head.repo.full_name == github.repository &&
+          startsWith(github.head_ref, 'release-please--') &&
+          github.event.pull_request.user.login == '{% endraw %}{{ release_please_bot }}{% raw %}' &&
+          github.actor == '{% endraw %}{{ release_please_bot }}{% raw %}'
+        ) }}{% endraw %}
+    steps:
+      - name: Scope is computed in the job outputs
+        run: "true"
+
+  lockfile:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@ed21f2f24f8dd64503750218de024bcf64c7250a # v7.1.5
+
+      - name: Set up Python
+        uses: actions/setup-python@83679a892e2d95755f2dac6acb0bfd1e9ac5d548 # v6
+        with:
+          python-version-file: "pyproject.toml"
+
+      - name: Check that uv.lock matches pyproject.toml
+        run: uv lock --check
+{%- if publish_to_pypi %}
+
+  # What release-to-pypi.yml publishes.
+  packages:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@ed21f2f24f8dd64503750218de024bcf64c7250a # v7.1.5
+
+      - name: Set up Python
+        uses: actions/setup-python@83679a892e2d95755f2dac6acb0bfd1e9ac5d548 # v6
+        with:
+          python-version-file: "pyproject.toml"
+
+      - name: Build the package
+        run: uv build
+{%- endif %}
+{%- if use_containers %}
+
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6
+
+      - name: Set version
+        run: echo "VERSION=${GITHUB_REF_NAME#v}" >> $GITHUB_ENV
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@ed21f2f24f8dd64503750218de024bcf64c7250a # v7
+
+      - name: Set up Python
+        uses: actions/setup-python@83679a892e2d95755f2dac6acb0bfd1e9ac5d548 # v6
+        with:
+          python-version-file: "pyproject.toml"
+
+      - name: Build wheel
+        run: |
+          uv build --wheel
+          echo "WHEEL_FILE=$(ls dist/*.whl | xargs basename)" >> $GITHUB_ENV
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@e468171a9de216ec08956ac3ada2f0791b6bd435 # v3
+
+      - name: Build
+        uses: docker/build-push-action@263435318d21b8e681c14492fe198d362a7d2c83 # v6
+        with:
+          context: .
+          file: Containerfile
+          platforms: linux/amd64,linux/arm64
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          push: false
+{%- endif %}
+
+  lint:
+    needs: scope
+    if: needs.scope.outputs.full == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@ed21f2f24f8dd64503750218de024bcf64c7250a # v7.1.5
+
+      - name: Set up Python
+        uses: actions/setup-python@83679a892e2d95755f2dac6acb0bfd1e9ac5d548 # v6
+        with:
+          python-version-file: "pyproject.toml"
+
+      - name: Install the project
+        run: uv sync --all-extras --dev
+
+      - name: Run Ruff
+        run: uv run ruff check --output-format=github .
+
+  type-check:
+    needs: scope
+    if: needs.scope.outputs.full == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@ed21f2f24f8dd64503750218de024bcf64c7250a # v7.1.5
+
+      - name: Set up Python
+        uses: actions/setup-python@83679a892e2d95755f2dac6acb0bfd1e9ac5d548 # v6
+        with:
+          python-version-file: "pyproject.toml"
+
+      - name: Install the project
+        run: uv sync --all-extras --dev
+
+      - name: Run Mypy (Type Checker)
+        run: uv run mypy --pretty .
+
+  tests:
+    needs: scope
+    if: needs.scope.outputs.full == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.12", "3.13"]
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@ed21f2f24f8dd64503750218de024bcf64c7250a # v7.1.5
+
+      - name: Set up Python
+        uses: actions/setup-python@83679a892e2d95755f2dac6acb0bfd1e9ac5d548 # v6
+        with:
+          python-version: {% raw %}${{ matrix.python-version }}{% endraw %}
+
+      - name: Install the project
+        run: uv sync --all-extras --dev
+
+      - name: Run Pytest
+        run: |
+          uv run pytest tests -m "not integration" --doctest-modules --junitxml=junit/test-results.xml --cov={{ python_package_import_name }} --cov-report=xml --cov-report=html
+
+  # The only check that branch protection requires. It always reports, and a skipped job passes only if scope
+  # skipped it on purpose. Add every new job to needs.
+  ci-ok:
+    if: always()
+    needs: [scope, lockfile{% if publish_to_pypi %}, packages{% endif %}{% if use_containers %}, build{% endif %}, lint, type-check, tests]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check the job results
+        env:
+          NEEDS: {% raw %}${{ toJSON(needs) }}{% endraw %}
+        run: |
+          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<< "$NEEDS"
+          jq -e '
+            (.scope.outputs.full == "false") as $release
+            | to_entries
+            | all(
+                .value.result == "success"
+                or ($release and .value.result == "skipped"
+                    and (.key | IN("lint", "type-check", "tests")))
+              )
+          ' <<< "$NEEDS"

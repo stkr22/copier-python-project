@@ -9,3 +9,12 @@
 [![pre-commit](https://img.shields.io/badge/pre--commit-enabled-brightgreen?logo=pre-commit&logoColor=white)](https://github.com/pre-commit/pre-commit)
 
 {{ project_description }}
+
+## Releasing
+
+release-please opens a release PR from the conventional commits on `main`. Merging it creates the GitHub release{% if publish_to_pypi or use_containers %}, which
+publishes {% if publish_to_pypi %}the package to PyPI{% endif %}{% if publish_to_pypi and use_containers %} and {% endif %}{% if use_containers %}the image to `ghcr.io`{% endif %}{% endif %}. The repository needs the secrets `APP_ID` and `APP_PRIVATE_KEY`.
+
+The release PR skips lint, types and tests (`scope` in `.github/workflows/ci.yml`), because the code on `main` already
+passed them. This relies on a ruleset for `main`: changes only through a PR that is up to date, with `ci-ok` as the
+required check.
